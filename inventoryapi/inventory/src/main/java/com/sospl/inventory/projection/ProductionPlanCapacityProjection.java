@@ -17,4 +17,15 @@ public interface ProductionPlanCapacityProjection {
     BigDecimal getPmProductionCapacity();
 
     BigDecimal getProductProduced();
+
+    // New fields from the updated view
+    BigDecimal getProductionQuantity();
+
+    BigDecimal getProducedQuantity();
+
+    BigDecimal getAllowedProductionQuantity();
+
+    BigDecimal getRemainingProductionQuantity();
+
+    Integer getProductionCompleted();
 }

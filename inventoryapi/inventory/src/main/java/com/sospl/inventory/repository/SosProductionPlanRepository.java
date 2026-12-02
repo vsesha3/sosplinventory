@@ -336,12 +336,17 @@ public interface SosProductionPlanRepository extends JpaRepository<SosProduction
 		        productCode,
 		        rmProductionCapacity,
 		        pmProductionCapacity,
-		        productProduced
+		        productProduced,
+		        productionQuantity,
+		        producedQuantity,
+		        allowedProductionQuantity,
+		        remainingProductionQuantity,
+		        productionCompleted
 		    FROM vw_production_plan_capacity
 		    WHERE productionPlanId = :productionPlanId
 		    """, nativeQuery = true)
 		Optional<ProductionPlanCapacityProjection> findProductionCapacityByPlanId(
-		    @Param("productionPlanId") Long productionPlanId
+		        @Param("productionPlanId") Long productionPlanId
 		);
 	
 	
@@ -361,7 +366,7 @@ public interface SosProductionPlanRepository extends JpaRepository<SosProduction
 	    UPDATE sos_production_plan_t p
 	    SET p.produced_qty = (
 	        SELECT COALESCE(SUM(f.produced_qty), 0)
-	        FROM fg_produced_t f
+	        FROM sos_fg_produced_t f
 	        WHERE f.production_plan_id = p.production_plan_id
 	          AND f.is_active = 1
 	          AND f.is_deleted = 0

@@ -47,4 +47,16 @@ public interface SosProductionOutputRepository
     SosProductionOutput findByFgLotNo(
             @Param("fgLotNo") String fgLotNo
     );
+    
+    @Query(value = """
+    	    SELECT pm.fg_lot_code
+    	    FROM sos_production_plan_t pp
+    	    INNER JOIN sos_work_order_t wo
+    	        ON pp.wo_id = wo.wo_id
+    	    INNER JOIN sos_product_master_t pm
+    	        ON wo.product_id = pm.product_id
+    	    WHERE pp.production_plan_id = :productionPlanId
+    	    """, nativeQuery = true)
+    	String findFgLotCodeByProductionPlanId(
+    	        @Param("productionPlanId") Long productionPlanId);
 }

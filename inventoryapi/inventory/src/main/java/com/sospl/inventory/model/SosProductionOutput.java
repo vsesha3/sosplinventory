@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "fg_produced_t")
+@Table(name = "sos_fg_produced_t")
 public class SosProductionOutput {
 
     @Id

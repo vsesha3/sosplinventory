@@ -1,6 +1,7 @@
 package com.sospl.inventory.service.impl;
 
 import com.sospl.inventory.dto.SosProductionOutputRequest;
+import java.time.format.DateTimeFormatter;
 import com.sospl.inventory.dto.SosProductionPlanResponse;
 import com.sospl.inventory.dto.SosProductionPlanSummaryResponse;
 import com.sospl.inventory.dto.common.PagedResponse;
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -309,114 +311,155 @@ public PagedResponse<SosProductionPlanSummaryResponse> findAllProductionPlanSumm
 	            ));
 	}
 	
+
+@Override
+@Transactional
+public SosProductionOutput saveProductionOutput(
+        SosProductionOutputRequest request) {
+
 	
-	@Override
-	@Transactional
-	public SosProductionOutput saveProductionOutput(
-	        SosProductionOutputRequest request) {
+	System.out.println("here from");
+    // 1. Validate request
+    if (request.getProductionPlanId() == null) {
+        throw new IllegalArgumentException("Production plan ID is required");
+    }
 
-	    // 1. Validate request
-	    if (request.getProductionPlanId() == null) {
-	        throw new IllegalArgumentException("Production plan ID is required");
-	    }
+    if (request.getProducedQty() == null ||
+            request.getProducedQty().compareTo(BigDecimal.ZERO) <= 0) {
+        throw new IllegalArgumentException(
+                "Produced quantity must be greater than zero");
+    }
 
-	    if (request.getProducedQty() == null ||
-	            request.getProducedQty().compareTo(BigDecimal.ZERO) <= 0) {
-	        throw new IllegalArgumentException(
-	                "Produced quantity must be greater than zero");
-	    }
+    if (request.getProductionDate() == null) {
+        throw new IllegalArgumentException("Production date is required");
+    }
 
-	    if (request.getProductionDate() == null) {
-	        throw new IllegalArgumentException("Production date is required");
-	    }
+    Long planId = request.getProductionPlanId();
 
-	    if (request.getProductionLotNo() == null ||
-	            request.getProductionLotNo().isBlank()) {
-	        throw new IllegalArgumentException(
-	                "Production lot number is required");
-	    }
+    // 2. Lock production plan
+    SosProductionPlan plan = planRepository
+            .findByIdForUpdate(planId)
+            .orElseThrow(() -> new RuntimeException(
+                    "Production plan not found: " + planId));
 
-	    Long planId = request.getProductionPlanId();
+    // 3. Get FG lot code from product master
+    String fgLotCode =
+            productionOutputRepository.findFgLotCodeByProductionPlanId(planId);
+    
 
-	    // 2. Lock production plan
-	    SosProductionPlan plan = planRepository
-	            .findByIdForUpdate(planId)
-	            .orElseThrow(() -> new RuntimeException(
-	                    "Production plan not found: " + planId));
+    if (fgLotCode == null || fgLotCode.isBlank()) {
+        throw new IllegalArgumentException(
+                "FG lot code is not configured for this product");
+    }
 
-	    // 3. Get material-based production capacity
-	    ProductionPlanCapacityProjection capacity =
-	            planRepository.findProductionCapacityByPlanId(planId)
-	                    .orElseThrow(() -> new RuntimeException(
-	                            "Production capacity not found for plan: " + planId));
+    // 4. Get production plan start date
+    if (plan.getProductionFromDate() == null) {
+        throw new IllegalArgumentException(
+                "Production from date is not available");
+    }
 
-	    BigDecimal maxProducibleQty =
-	            capacity.getProductProduced() != null
-	                    ? capacity.getProductProduced()
-	                    : BigDecimal.ZERO;
+    String productionDateCode = plan.getProductionFromDate()
+            .format(DateTimeFormatter.ofPattern("ddMMyy"));
 
-	    // 4. Get already produced quantity
-	    BigDecimal alreadyProduced =
-	            productionOutputRepository.getTotalProducedQty(planId);
+    // 5. Get material-based production capacity
+    ProductionPlanCapacityProjection capacity =
+            planRepository.findProductionCapacityByPlanId(planId)
+                    .orElseThrow(() -> new RuntimeException(
+                            "Production capacity not found for plan: " + planId));
 
-	    if (alreadyProduced == null) {
-	        alreadyProduced = BigDecimal.ZERO;
-	    }
+    BigDecimal maxProducibleQty =
+            capacity.getProductProduced() != null
+                    ? capacity.getProductProduced()
+                    : BigDecimal.ZERO;
 
-	    // 5. Validate against planned quantity and material capacity
-	    BigDecimal plannedQty = plan.getQty();
+    // 6. Get already produced quantity
+    BigDecimal alreadyProduced =
+            productionOutputRepository.getTotalProducedQty(planId);
 
-	    if (plannedQty == null) {
-	        throw new RuntimeException("Planned quantity is not available");
-	    }
+    if (alreadyProduced == null) {
+        alreadyProduced = BigDecimal.ZERO;
+    }
 
-	    BigDecimal allowedQty = maxProducibleQty.min(plannedQty);
+    // 7. Validate against planned quantity and material capacity
+    BigDecimal plannedQty = plan.getQty();
 
-	    BigDecimal remainingQty = allowedQty.subtract(alreadyProduced);
+    if (plannedQty == null) {
+        throw new RuntimeException("Planned quantity is not available");
+    }
 
-	    if (remainingQty.compareTo(BigDecimal.ZERO) < 0) {
-	        remainingQty = BigDecimal.ZERO;
-	    }
+    BigDecimal allowedQty = maxProducibleQty.min(plannedQty);
 
-	    if (request.getProducedQty().compareTo(remainingQty) > 0) {
-	        throw new IllegalArgumentException(
-	                "Production quantity exceeds remaining allowed quantity. "
-	                + "Remaining quantity: " + remainingQty);
-	    }
+    BigDecimal remainingQty = allowedQty.subtract(alreadyProduced);
 
-	    // 6. Create production output
-	    SosProductionOutput output = new SosProductionOutput();
+    if (remainingQty.compareTo(BigDecimal.ZERO) < 0) {
+        remainingQty = BigDecimal.ZERO;
+    }
 
-	    output.setProductionPlanId(planId);
-	    output.setProductionLotNo(request.getProductionLotNo());
-	    output.setProductionDate(request.getProductionDate());
-	    output.setProducedQty(request.getProducedQty());
-	    output.setRemarks(request.getRemarks());
-	    output.setCreatedBy(request.getCreatedBy());
-	    output.setIsActive(true);
-	    output.setIsDeleted(false);
+    if (request.getProducedQty().compareTo(remainingQty) > 0) {
+        throw new IllegalArgumentException(
+                "Production quantity exceeds remaining allowed quantity. "
+                + "Remaining quantity: " + remainingQty);
+    }
 
-	    // 7. Save to generate FG ID
-	    output = productionOutputRepository.saveAndFlush(output);
+    // 8. Create production output
+    SosProductionOutput output = new SosProductionOutput();
 
-	    // 8. Generate FG lot number
-	    String fgLotNo = "FG"
-	            + output.getProductionLotNo()
-	            + output.getFgProducedId();
+    output.setProductionPlanId(planId);
+    output.setProductionDate(request.getProductionDate());
+    output.setProducedQty(request.getProducedQty());
+    output.setRemarks(request.getRemarks());
+    output.setCreatedBy(request.getCreatedBy());
+    output.setIsActive(true);
+    output.setIsDeleted(false);
 
-	    output.setFgLotNo(fgLotNo);
+    // 9. Save first to generate FG produced ID
+    output = productionOutputRepository.saveAndFlush(output);
 
-	    // 9. Save FG lot number
-	    output = productionOutputRepository.save(output);
+    Long fgProducedId = output.getFgProducedId();
 
-	    // 10. Update cumulative produced quantity
-	    planRepository.updateProducedQty(planId);
+    if (fgProducedId == null || fgProducedId > 999999) {
+        throw new IllegalStateException(
+                "FG produced ID must be between 1 and 999999");
+    }
 
-	    log.info("FG production saved. Plan ID: {}, FG Lot: {}, Quantity: {}",
-	            planId, fgLotNo, request.getProducedQty());
+    if (planId > 999999) {
+        throw new IllegalStateException(
+                "Production plan ID must not exceed 999999");
+    }
 
-	    return output;
-	}
+    // 10. Generate production lot number
+    // Format: FG Lot Code + DDMMYY + Production Plan ID + FG Produced ID
+
+    String productionLotNo = fgLotCode
+            + productionDateCode
+            + String.format("%06d", planId)
+            + String.format("%06d", fgProducedId);
+
+    output.setProductionLotNo("FG"+productionLotNo);
+
+    // 11. Generate FG lot number
+    output.setFgLotNo("FG" + productionLotNo);
+
+    // 12. Generate 10-digit batch code
+    // Format: YYMM + FG Produced ID
+
+   
+
+    // 13. Save generated lot numbers and batch code
+    output = productionOutputRepository.saveAndFlush(output);
+
+    // 14. Update cumulative produced quantity
+    planRepository.updateProducedQty(planId);
+
+    log.info(
+            "FG production saved. Plan ID: {}, FG Produced ID: {}, "
+            + "Production Lot: {}, Batch Code: {}, Quantity: {}",
+            planId, fgProducedId, productionLotNo,
+            request.getProducedQty());
+
+    return output;
+}
+
 	
 		
 }

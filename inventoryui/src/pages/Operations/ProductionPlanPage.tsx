@@ -4,8 +4,9 @@ import {
   Title, Text, Box, Alert, Loader, Paper,  Table, Checkbox, Button, Tooltip,
 } from '@mantine/core';
 import { IconAlertCircle, IconPackageImport } from '@tabler/icons-react';
-import ProductionEntryForm from './ProductionEntryForm';
-import type { ProductionEntryFormData } from './ProductionEntryForm';
+import ProductionEntryForm, { fetchProductionCapacity, getCapacityBlockers } from './ProductionEntryForm';
+import type { ProductionEntryFormData, ProductionCapacity } from './ProductionEntryForm';
+import { ConfirmDialog } from '../../components/common/ConfirmDialog';
 import api from '../../services/api';
 import MasterTable from '../../components/common/MasterTable';
 import type { ProductionPlanApiData } from '../../types/production.types';
@@ -55,6 +56,9 @@ const ProductionPlanPage: React.FC = () => {
   const [saveStatus, setSaveStatus]       = useState<SaveStatus>('idle');
   const [saveMessage, setSaveMessage]     = useState('');
   const [entryOpen, setEntryOpen]         = useState(false);
+  const [entryChecking, setEntryChecking] = useState(false);
+  const [entryCapacity, setEntryCapacity] = useState<ProductionCapacity | null>(null);
+  const [entryErrors, setEntryErrors]     = useState<string[]>([]);
 
   // ── Fetch ─────────────────────────────────────────────────────────────────
 
@@ -150,6 +154,26 @@ const ProductionPlanPage: React.FC = () => {
   const entryPlan = selected.length === 1
     ? data.find(d => d.productionPlanId === selected[0]) ?? null
     : null;
+
+  // Check the plan's capacity first — open the form only if production can be entered
+  const openEntry = async () => {
+    if (!entryPlan) return;
+    setEntryChecking(true);
+    try {
+      const cap = await fetchProductionCapacity(entryPlan.productionPlanId);
+      const blockers = getCapacityBlockers(cap);
+      if (blockers.length) {
+        setEntryErrors(blockers);
+        return;
+      }
+      setEntryCapacity(cap);
+      setEntryOpen(true);
+    } catch (err: any) {
+      setEntryErrors([err?.response?.data?.message || 'Failed to load production capacity for this plan.']);
+    } finally {
+      setEntryChecking(false);
+    }
+  };
 
   const handleEntrySave = async (entry: ProductionEntryFormData) => {
     setSaveStatus('saving');
@@ -304,7 +328,8 @@ const ProductionPlanPage: React.FC = () => {
               <Button size="xs" variant="light" color="teal"
                 leftSection={<IconPackageImport size={14} />}
                 disabled={!entryPlan}
-                onClick={() => setEntryOpen(true)}>
+                loading={entryChecking}
+                onClick={openEntry}>
                 Finished Goods
               </Button>
             </Tooltip>
@@ -314,10 +339,22 @@ const ProductionPlanPage: React.FC = () => {
 
       <ProductionEntryForm
         opened={entryOpen}
-        onClose={() => setEntryOpen(false)}
+        onClose={() => { setEntryOpen(false); setEntryCapacity(null); }}
         onSave={handleEntrySave}
         productionPlanId={entryPlan?.productionPlanId ?? null}
         woCode={entryPlan?.woCode ?? null}
+        capacity={entryCapacity}
+      />
+
+      {/* Shown instead of the form when the plan can't take a finished goods entry */}
+      <ConfirmDialog
+        opened={entryErrors.length > 0}
+        onClose={() => setEntryErrors([])}
+        onConfirm={() => { }}
+        message=""
+        errors={entryErrors}
+        errorTitle="Finished goods can't be entered for this plan"
+        errorButtonLabel="OK"
       />
 
       <ProductionPlanForm

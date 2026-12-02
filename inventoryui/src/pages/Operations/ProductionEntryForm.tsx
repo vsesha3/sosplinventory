@@ -20,7 +20,7 @@ import type { DropDownOption, DropDownApiResponse } from '../../types/common.typ
 // Matches SosProductionOutputRequest (POST /api/inventory/production-plan/production-output)
 export interface ProductionEntryFormData {
   productionPlanId: number;
-  productionLotNo:  string;
+  productionLotNo:  string | null;   // optional
   productionDate:   string;          // LocalDateTime: YYYY-MM-DDTHH:mm:ss
   producedQty:      number | null;
   remarks:          string | null;
@@ -34,15 +34,18 @@ export interface ProductionEntryFormProps {
   saving?:          boolean;
   productionPlanId: number | null;
   woCode?:          string | null;   // header context only
+  // Loaded and checked by the page before the form opens (see fetchProductionCapacity)
+  capacity:         ProductionCapacity | null;
 }
 
-interface Capacity {
+export interface ProductionCapacity {
   productId:             number | null;
   productName:           string;
   productCode:           string;
   rmProductionCapacity:  number | null;
   pmProductionCapacity:  number | null;
   productProduced:       number | null;
+  productionCompleted:   boolean;
 }
 
 // BigDecimal may arrive as a number, a string, or { source, parsedValue }
@@ -59,12 +62,43 @@ const toNum = (v: any): number | null => {
 
 const fmtQty = (n: number | null) => (n != null ? n.toFixed(2) : '—');
 
+// GET /api/inventory/production-plan/{id}/capacity
+// Returns the projection directly; also accepts an ApiResponse wrapper
+export const fetchProductionCapacity = async (planId: number): Promise<ProductionCapacity> => {
+  const res = await api.get(`/api/inventory/production-plan/${planId}/capacity`);
+  let c = res.data?.data ?? res.data ?? {};
+  if (Array.isArray(c)) c = c[0] ?? {};
+  console.debug('[ProductionEntry] capacity', planId, c);
+  return {
+    productId:            c.productId ?? null,
+    productName:          c.productName ?? '',
+    productCode:          c.productCode ?? '',
+    rmProductionCapacity: toNum(c.rmProductionCapacity),
+    pmProductionCapacity: toNum(c.pmProductionCapacity),
+    productProduced:      toNum(c.productProduced),
+    // 1 / true / "1" / "true" all mean completed
+    productionCompleted:  c.productionCompleted === true || Number(c.productionCompleted) === 1
+                          || String(c.productionCompleted).toLowerCase() === 'true',
+  };
+};
+
+// Reasons the entry form must not open for this plan (empty = OK)
+export const getCapacityBlockers = (c: ProductionCapacity): string[] => {
+  const errors: string[] = [];
+  if (c.productionCompleted) {
+    errors.push('Production is already completed for this plan');
+    return errors;
+  }
+  if ((c.rmProductionCapacity ?? 0) <= 0) errors.push('No raw material (RM) issued — RM production capacity is 0');
+  if ((c.pmProductionCapacity ?? 0) <= 0) errors.push('No packing material (PM) issued — PM production capacity is 0');
+  return errors;
+};
+
 const ProductionEntryForm: React.FC<ProductionEntryFormProps> = ({
-  opened, onClose, onSave, saving = false, productionPlanId, woCode,
+  opened, onClose, onSave, saving = false, productionPlanId, woCode, capacity,
 }) => {
   const [loading, setLoading]       = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [capacity, setCapacity]     = useState<Capacity | null>(null);
   const [employees, setEmployees]   = useState<DropDownOption[]>([]);
 
   const [productionDate, setProductionDate] = useState<DateValue>(new Date());
@@ -75,16 +109,19 @@ const ProductionEntryForm: React.FC<ProductionEntryFormProps> = ({
   const [confirmOpen, setConfirmOpen]           = useState(false);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
-  // ── Load capacity + employees ─────────────────────────────────────────────
+  // Safety net: if the form is opened for a plan that fails the capacity check,
+  // show the validation popup and close the form when it's dismissed
+  const blockers = opened && capacity ? getCapacityBlockers(capacity) : [];
+
+  // ── Load employees (capacity comes in as a prop) ──────────────────────────
 
   useEffect(() => {
     if (!opened) {
-      setCapacity(null); setFetchError(null); setValidatedBy(null);
+      setFetchError(null); setValidatedBy(null);
       setProductionLotNo(''); setRemarks('');
       setValidationErrors([]);
       return;
     }
-    if (productionPlanId == null) return;
 
     setProductionDate(new Date());
     let cancelled = false;
@@ -93,26 +130,12 @@ const ProductionEntryForm: React.FC<ProductionEntryFormProps> = ({
       setLoading(true);
       setFetchError(null);
       try {
-        const [capRes, empRes] = await Promise.all([
-          api.get(`/api/inventory/production-plan/${productionPlanId}/capacity`),
-          api.get<DropDownApiResponse>('/api/inventory/employees/dropdown'),
-        ]);
+        const empRes = await api.get<DropDownApiResponse>('/api/inventory/employees/dropdown');
         if (cancelled) return;
-
-        // Endpoint returns the projection directly; also accept an ApiResponse wrapper
-        const c = capRes.data?.data ?? capRes.data ?? {};
-        setCapacity({
-          productId:            c.productId ?? null,
-          productName:          c.productName ?? '',
-          productCode:          c.productCode ?? '',
-          rmProductionCapacity: toNum(c.rmProductionCapacity),
-          pmProductionCapacity: toNum(c.pmProductionCapacity),
-          productProduced:      toNum(c.productProduced),
-        });
         setEmployees((empRes.data?.data ?? []).filter(o => o.label != null && o.value != null));
       } catch (err: any) {
         if (!cancelled) {
-          setFetchError(err?.response?.data?.message || 'Failed to load production details.');
+          setFetchError(err?.response?.data?.message || 'Failed to load employees.');
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -120,7 +143,7 @@ const ProductionEntryForm: React.FC<ProductionEntryFormProps> = ({
     };
     load();
     return () => { cancelled = true; };
-  }, [opened, productionPlanId]);
+  }, [opened]);
 
   // ── Validation / submit ───────────────────────────────────────────────────
 
@@ -130,7 +153,6 @@ const ProductionEntryForm: React.FC<ProductionEntryFormProps> = ({
     if (!productionDate)                             errors.push('Production Date is required');
     if (capacity && (capacity.productProduced ?? 0) <= 0)
                                                      errors.push('Produced Quantity must be greater than 0');
-    if (!productionLotNo.trim())                     errors.push('Production Lot No is required');
     if (!validatedBy)                              errors.push('Validated By is required');
     return errors;
   };
@@ -144,7 +166,7 @@ const ProductionEntryForm: React.FC<ProductionEntryFormProps> = ({
     if (productionPlanId == null || !capacity) return;
     onSave?.({
       productionPlanId,
-      productionLotNo: productionLotNo.trim(),
+      productionLotNo: productionLotNo.trim() || null,
       // Date is today; time is the moment of saving
       productionDate:  dayjs(productionDate)
         .hour(dayjs().hour()).minute(dayjs().minute()).second(dayjs().second())
@@ -243,8 +265,7 @@ const ProductionEntryForm: React.FC<ProductionEntryFormProps> = ({
                       label="Production Lot No"
                       value={productionLotNo}
                       onChange={e => setProductionLotNo(e.target.value)}
-                      placeholder="e.g. 2611"
-                      required
+                      placeholder="Optional"
                       disabled={!capacity}
                     />
                   </Grid.Col>
@@ -293,6 +314,17 @@ const ProductionEntryForm: React.FC<ProductionEntryFormProps> = ({
         confirmLabel="Save"
         errors={validationErrors}
         zIndex={350}
+      />
+
+      <ConfirmDialog
+        opened={blockers.length > 0}
+        onClose={onClose}
+        onConfirm={() => { }}
+        message=""
+        errors={blockers}
+        errorTitle="Finished goods can't be entered for this plan"
+        errorButtonLabel="OK"
+        zIndex={400}
       />
     </>
   );

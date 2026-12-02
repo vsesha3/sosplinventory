@@ -42,6 +42,15 @@
 - When you edit a saved request, RM Mapping shows the raw materials saved on that request. The popup also shows how much is **Already Issued**.
 - If you change the **Request Quantity**, the required quantities are worked out again from the product.
 
+### Finished Goods Entry Updates
+- The Production Lot No on the Finished Goods entry form is now optional. You can save without entering it.
+- Before the Finished Goods form opens, the system now checks whether the production plan is ready for an entry.
+- If production for the plan is already completed, a message tells you so and the form does not open.
+- If no raw material (RM) has been issued for the plan yet, a message tells you so and the form does not open.
+- If no packing material (PM) has been issued for the plan yet, a message tells you so and the form does not open.
+- These messages appear in the same popup used for other form checks, and you close it with the OK button.
+- If the system can't load the plan's production details, the popup shows the reason.
+
 ### Known limitations
 - **Issue Shift** and **Received By** can't be entered yet.
 - The quantity already issued on a saved request will show once the matching server update is released. Until then, only issues made while the form is open are counted.
