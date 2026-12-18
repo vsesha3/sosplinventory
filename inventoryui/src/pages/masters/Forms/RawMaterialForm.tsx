@@ -4,7 +4,8 @@ import {
   Modal, Paper, Box, Text, Group, Button,
   Grid, Stack, Loader, Center, Tooltip, ActionIcon, 
 } from '@mantine/core';
-import { IconPackage, IconPlus } from '@tabler/icons-react';
+import { IconPackage, IconPlus, IconBuildingWarehouse } from '@tabler/icons-react';
+import OpeningStockEntryModal from './OpeningStockEntryModal';
 import { FormTextInput } from '../../../components/common/FormTextInput';
 import { FormSelect } from '../../../components/common/FormSelect';
 import { ConfirmDialog } from '../../../components/common/ConfirmDialog';
@@ -134,6 +135,7 @@ const RawMaterialForm: React.FC<RawMaterialFormProps> = ({
   const [addTestNameOpen, setAddTestNameOpen] = useState(false);
 
   const [quickSaving, setQuickSaving] = useState(false);
+  const [openingOpen, setOpeningOpen] = useState(false);
 
   // ── Clean helper ─────────────────────────────────────────────────────────
   const clean = (data: any[]): DropDownOption[] => {
@@ -607,11 +609,22 @@ const RawMaterialForm: React.FC<RawMaterialFormProps> = ({
               backgroundColor: 'var(--mantine-color-body)',
               flexShrink: 0,
             }}>
-            <Group justify="flex-end" gap="sm">
-              <Button variant="default" size="sm" onClick={onClose}>Cancel</Button>
-              <Button size="sm" color="blue" onClick={handleSubmitClick}>
-                {confirmLabel}
-              </Button>
+            <Group justify="space-between" gap="sm">
+              {/* Opening stock — only for a saved material (edit mode) */}
+              {mode === 'update' && form.rmId != null ? (
+                <Button size="sm" variant="light" color="teal"
+                  leftSection={<IconBuildingWarehouse size={16} />}
+                  disabled={loading}
+                  onClick={() => setOpeningOpen(true)}>
+                  Opening Stock
+                </Button>
+              ) : <span />}
+              <Group gap="sm">
+                <Button variant="default" size="sm" onClick={onClose}>Cancel</Button>
+                <Button size="sm" color="blue" onClick={handleSubmitClick}>
+                  {confirmLabel}
+                </Button>
+              </Group>
             </Group>
           </Box>
 
@@ -631,6 +644,19 @@ const RawMaterialForm: React.FC<RawMaterialFormProps> = ({
         confirmLabel={confirmLabel}
         errors={validationErrors}
         zIndex={250}
+      />
+
+      {/* ── Opening stock for this material ── */}
+      <OpeningStockEntryModal
+        opened={openingOpen}
+        onClose={() => setOpeningOpen(false)}
+        rmId={form.rmId}
+        rmCode={form.rmCode}
+        rmName={form.rmName}
+        materialType={form.materialType}
+        uomId={form.uomId}
+        uomName={uomOptions.find(o => o.value === form.uomId)?.label}
+        avgRate={form.avgRate}
       />
 
       {/* ── QuickAdd: RM Group ── */}

@@ -45,6 +45,7 @@ export const saveInwardReceipt = async (data: InwardReceiptFormData): Promise<vo
     freight:                 data.freight        ?? '',
     freightGst:              data.freightTaxPct  ?? '',
     receiptDetId:            data.receiptDetId   ?? null,
+    stockTransfer:           false,   // regular inward, not an opening-stock entry
     lines: receivedLines.map(line => ({
       receiptId:            line.receiptId ? String(line.receiptId) : '',
       // Job lines use negative local keys — they have no PO line

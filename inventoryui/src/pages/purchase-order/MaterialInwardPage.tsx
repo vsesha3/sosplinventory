@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
-  Title, Text, Box, Alert, Loader, Paper, Badge, Table, Checkbox,
+  Title, Text, Box, Alert, Loader, Paper, Badge, Table, Checkbox, SegmentedControl, Group,
 } from '@mantine/core';
 import { IconAlertCircle } from '@tabler/icons-react';
 import dayjs from 'dayjs';
@@ -81,6 +81,32 @@ const poInwardLabel = (r: MaterialReceiptSummary) => {
   return poNo ? `${poNo}-BY PO` : 'BY PO';
 };
 
+// ── Inward type filter ────────────────────────────────────────────────────────
+// BY PO / JOB INWARD go by inward type (opening stock of that type included);
+// Stock Transfer = opening stock only; Exclude Stock Transfer = everything else.
+
+type InwardFilter = 'ALL' | 'BYPO' | 'JOBINWARD' | 'STOCK' | 'NOSTOCK';
+
+const INWARD_FILTERS: { value: InwardFilter; label: string }[] = [
+  { value: 'ALL',       label: 'All' },
+  { value: 'BYPO',      label: 'BY PO' },
+  { value: 'JOBINWARD', label: 'JOB Inward' },
+  { value: 'STOCK',     label: 'Stock Transfer' },
+  { value: 'NOSTOCK',   label: 'Exclude Stock Transfer' },
+];
+
+const matchesFilter = (r: MaterialReceiptSummary, f: InwardFilter) => {
+  switch (f) {
+    case 'BYPO':      return r.inwardType === 'BYPO';
+    case 'JOBINWARD': return r.inwardType === 'JOBINWARD';
+    case 'STOCK':     return r.stockTransfer;
+    case 'NOSTOCK':   return !r.stockTransfer;
+    default:          return true;
+  }
+};
+
+const STOCK_TRANSFER_BG = 'var(--mantine-color-yellow-0)';
+
 const fmtDate = (v: string | null | undefined) => {
   if (!v) return null;
   const d = dayjs(v);
@@ -94,6 +120,7 @@ const MaterialInwardPage: React.FC = () => {
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
+  const [inwardFilter, setInwardFilter] = useState<InwardFilter>('ALL');
   const [selected, setSelected]     = useState<number[]>([]);
   const [page, setPage]             = useState(1);
 
@@ -141,11 +168,20 @@ const MaterialInwardPage: React.FC = () => {
 
   // ── Client-side search + paging (summary endpoint returns the full list) ──
 
+  // Count per filter option, shown in the filter labels
+  const filterCounts = useMemo(() => {
+    const counts = {} as Record<InwardFilter, number>;
+    for (const f of INWARD_FILTERS) counts[f.value] = allData.filter(r => matchesFilter(r, f.value)).length;
+    return counts;
+  }, [allData]);
+
   const filtered = useMemo(() => {
     const kw = searchInput.trim().toLowerCase();
-    if (!kw) return allData;
-    return allData.filter(r =>
+    const byType = allData.filter(r => matchesFilter(r, inwardFilter));
+    if (!kw) return byType;
+    return byType.filter(r =>
       [
+        r.stockTransfer ? 'stock transfer' : undefined,
         String(r.receiptDetId),
         r.grnNo ?? undefined,
         r.inwardRef,           // PO no + type, or JOBINWARD
@@ -155,9 +191,9 @@ const MaterialInwardPage: React.FC = () => {
         r.supplierName,
       ].some(v => v?.toLowerCase().includes(kw))
     );
-  }, [allData, searchInput]);
+  }, [allData, searchInput, inwardFilter]);
 
-  useEffect(() => { setPage(1); }, [searchInput]);
+  useEffect(() => { setPage(1); setSelected([]); }, [searchInput, inwardFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageData = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -202,6 +238,7 @@ const MaterialInwardPage: React.FC = () => {
         key={item.receiptDetId}
         rowId={item.receiptDetId}
         isSelected={isSel}
+        highlightBg={item.stockTransfer ? STOCK_TRANSFER_BG : undefined}
         colSpan={expandColSpan}
         childTitle={`RM Details — Receipt # ${item.receiptDetId} | ${item.invoiceNo}`}
         childColumns={CHILD_COLUMNS}
@@ -213,7 +250,14 @@ const MaterialInwardPage: React.FC = () => {
           <>
             <Table.Td fw={500} c="blue">{item.receiptDetId}</Table.Td>
             <Table.Td fw={500}>{dash(item.grnNo)}</Table.Td>
-            <Table.Td>{poInwardLabel(item)}</Table.Td>
+            <Table.Td>
+              {poInwardLabel(item)}
+              {item.stockTransfer && (
+                <Badge ml={6} size="sm" variant="filled" color="yellow" c="dark" tt="none">
+                  Stock Transfer
+                </Badge>
+              )}
+            </Table.Td>
             <Table.Td>{dash(item.supplierName)}</Table.Td>
             <Table.Td>{dash(item.invoiceNo)}</Table.Td>
             <Table.Td>{dash(fmtDate(item.invoiceDate))}</Table.Td>
@@ -251,6 +295,20 @@ const MaterialInwardPage: React.FC = () => {
       </Box>
 
       {error && <Alert icon={<IconAlertCircle size={16} />} color="red" mb="md">{error}</Alert>}
+
+      {/* Inward type filter — counts reflect the full list */}
+      <Group mb="sm" gap="xs" wrap="wrap">
+        <Text size="sm" fw={500}>Show:</Text>
+        <SegmentedControl
+          size="xs"
+          value={inwardFilter}
+          onChange={v => setInwardFilter(v as InwardFilter)}
+          data={INWARD_FILTERS.map(f => ({
+            value: f.value,
+            label: `${f.label} (${filterCounts[f.value] ?? 0})`,
+          }))}
+        />
+      </Group>
 
       {loading && !allData.length ? (
         <Paper withBorder p="xl" ta="center">

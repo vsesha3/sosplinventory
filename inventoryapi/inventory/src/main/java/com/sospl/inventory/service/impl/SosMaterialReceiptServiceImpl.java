@@ -18,6 +18,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -113,6 +114,11 @@ public class SosMaterialReceiptServiceImpl
     @Transactional
     public Long saveReceipt(SosMaterialReceiptDetRequest request) {
     	
+    	
+    	
+    	if (Boolean.TRUE.equals(request.getStockTransfer())) {
+            return saveStockTransfer(request);
+        }
     	
     	 if ("JOBINWARD".equalsIgnoreCase(request.getInwardType())) {
              return saveJobInward(request);
@@ -402,6 +408,77 @@ public class SosMaterialReceiptServiceImpl
 
         return receiptDetId;
     }
+    
+    // ── Opening stock carried over from the legacy system ─────────────────────
+    // Always a NEW header + lines. Keeps the BY PO / JOB INWARD type chosen in the UI,
+    // no PO / PO receipt / PO detail rows, lot no = the legacy (previous) lot no.
+    private Long saveStockTransfer(SosMaterialReceiptDetRequest request) {
+
+        String inwardType = "JOBINWARD".equalsIgnoreCase(request.getInwardType())
+                ? "JOBINWARD" : "BYPO";
+
+        SosMaterialReceiptDet det = new SosMaterialReceiptDet();
+        det.setInwardType(inwardType);
+        det.setStockTransfer(true);
+        det.setRemark(request.getRemarks());
+        det.setPoRefNo(0);                                   // no PO
+        det.setMaterialType(request.getPoType());
+        det.setSupplierId(ParseUtil.parseLong(request.getSupplierId()));
+        det.setTransporterId(ParseUtil.parseLong(request.getTransporterId()));
+        det.setInvoiceDate(ParseUtil.parseDate(request.getInvoiceDate()));
+        det.setReceiptDateTime(ParseUtil.parseDateTime(request.getDateTimeOfReceipt()));
+        det.setActualReceiptDateTime(ParseUtil.parseDate(request.getActualDateTimeOfReceipt()));
+        det.setIsActive(true);
+        det.setIsDeleted(false);
+        det.setCreatedAt(LocalDateTime.now());
+        if ("JOBINWARD".equals(inwardType)) {
+            det.setJobGrnNo(detRepository.getNextJobGrnNo());          // job_grn_no
+        } else {
+            det.setGrnNo(ParseUtil.toString(detRepository.getNextGrnNo())); // grn_no
+        }
+
+        Long receiptDetId = detRepository.save(det).getReceiptDetId();
+        log.info("Stock transfer header saved — receiptDetId: {}, type: {}", receiptDetId, inwardType);
+
+        if (request.getLines() == null || request.getLines().isEmpty()) {
+            throw new IllegalArgumentException("Opening stock needs at least one line");
+        }
+
+        for (SosMaterialReceiptLineRequest line : request.getLines()) {
+            String lotNo = line.getLotNumber();
+            if (lotNo == null || lotNo.isBlank()) {
+                throw new IllegalArgumentException("Previous lot number is required for opening stock");
+            }
+
+            BigDecimal qty = ParseUtil.parseBigDecimal(line.getRmReceivedQty());
+            if (qty == null || qty.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("Opening stock quantity must be greater than zero");
+            }
+
+            SosMaterialReceipt receipt = new SosMaterialReceipt();
+            receipt.setLotNo(lotNo.trim());
+            receipt.setMaterialType(request.getPoType());
+            receipt.setReceiptDetId(receiptDetId);
+            receipt.setReceiptMainId(receiptDetId);
+            receipt.setMaterialId(ParseUtil.parseLong(line.getPoRmCode()));
+            receipt.setPoRefNo(null);
+            receipt.setPoDetId(null);
+            receipt.setQty(qty);
+            receipt.setPerUnitRate(ParseUtil.parseBigDecimal(line.getReceivedRate()));
+            receipt.setNoOfReceived(qty.intValue());   // parseInteger("250.00") would give null
+            receipt.setDom(ParseUtil.parseDate(line.getExpectedDeliveryDate()));
+            receipt.setSgst(BigDecimal.ZERO);
+            receipt.setCgst(BigDecimal.ZERO);
+            receipt.setIgst(BigDecimal.ZERO);
+            receipt.setIsActive(true);
+            receipt.setIsDeleted(false);
+            receipt.setCreatedAt(LocalDateTime.now());
+
+            receiptRepository.save(receipt);
+        }
+
+        return receiptDetId;
+    }
 
     
     @Override
@@ -466,6 +543,9 @@ public class SosMaterialReceiptServiceImpl
                     res.setSupplierName(row.length > 13
                             ? ParseUtil.toString(row[13]) : null);
                     res.setGrnNo(ParseUtil.toLong(row[14]));
+                    Object st = row.length > 15 ? row[15] : null;
+                    res.setStockTransfer(st instanceof Boolean b ? b
+                            : st instanceof Number n && n.intValue() == 1);
                     return res;
                 })
                 .collect(Collectors.toList());

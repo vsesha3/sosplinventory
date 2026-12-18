@@ -59,4 +59,8 @@ public interface SosProductionOutputRepository
     	    """, nativeQuery = true)
     	String findFgLotCodeByProductionPlanId(
     	        @Param("productionPlanId") Long productionPlanId);
+    
+    List<SosProductionOutput>
+    findAllByIsActiveTrueAndIsDeletedFalseOrderByProductionDateAsc();
 }
+

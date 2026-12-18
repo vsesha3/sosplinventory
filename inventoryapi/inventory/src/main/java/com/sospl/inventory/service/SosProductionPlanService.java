@@ -53,5 +53,7 @@ public interface SosProductionPlanService
             SosProductionOutputRequest request
     );
     
+    List<SosProductionOutput> findProductionOutputsByPlanId(Long productionPlanId);
+    List<SosProductionOutput> findAllProductionOutputs();
 
 }

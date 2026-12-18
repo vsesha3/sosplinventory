@@ -197,12 +197,21 @@ public class SosMaterialReceiptDet extends BaseAuditEntity {
     @Column(name = "inward_type", length = 20)
     private String inwardType = "BYPO";
     
+    @Column(name = "stock_transfer", nullable = false)
+    private Boolean stockTransfer = false;
+    
     
     
    
     // ── Getters ───────────────────────────────────────────────────────────
 
-    public String getInwardType() {
+    public Boolean getStockTransfer() {
+		return stockTransfer;
+	}
+	public void setStockTransfer(Boolean stockTransfer) {
+		this.stockTransfer = stockTransfer;
+	}
+	public String getInwardType() {
 		return inwardType;
 	}
 	public void setInwardType(String inwardType) {

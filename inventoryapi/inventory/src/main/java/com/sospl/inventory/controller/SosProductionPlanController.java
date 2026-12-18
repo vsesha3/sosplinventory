@@ -200,5 +200,24 @@ public class SosProductionPlanController {
                         "Production plan fetched successfully",
                         service.findByIdWithProductDetails(id)));
     }
+    
+    @GetMapping("/{productionPlanId}/production-outputs")
+    public ResponseEntity<List<SosProductionOutput>> getProductionOutputs(
+            @PathVariable Long productionPlanId) {
+
+        List<SosProductionOutput> outputs =
+               service.findProductionOutputsByPlanId(
+                        productionPlanId);
+
+        return ResponseEntity.ok(outputs);
+    }
+    
+    @GetMapping("/production-outputs")
+    public ResponseEntity<List<SosProductionOutput>> getAllProductionOutputs() {
+
+        return ResponseEntity.ok(
+               service.findAllProductionOutputs()
+        );
+    }
 }
 

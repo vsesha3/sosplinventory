@@ -16,6 +16,8 @@ export interface MaterialReceiptSummary {
   inwardRef:     string;
   grnNo:         string | null;
   supplierName:  string | null;
+  // Opening stock carried over from the legacy system (RM master → Opening Stock)
+  stockTransfer: boolean;
 }
 
 // Quantities: always 2 decimals — 500 → "500.00", 50.5 → "50.50"
@@ -71,6 +73,9 @@ export const mapMaterialReceiptSummary =(raw: any): MaterialReceiptSummary => ({
   noOfReceived:  toNum(raw.noOfReceived),
   netAmount:     toNum(raw.netAmount),
   totalAmount:   toNum(raw.totalAmount),
+  // true / 1 / "1" / "true" — TINYINT(1) may arrive as a number
+  stockTransfer: raw.stockTransfer === true || Number(raw.stockTransfer) === 1
+                 || String(raw.stockTransfer).toLowerCase() === 'true',
 });
 
 

@@ -31,6 +31,7 @@ import PurchaseOrderPage     from '../pages/purchase-order/PurchaseOrderPage';
 import MaterialInwardPage    from '../pages/purchase-order/MaterialInwardPage';
 import SalesOrderPage from '../pages/sales-order/SalesOrderPageList';
 import ProductionPlanPage from '../pages/Operations/ProductionPlanPage';
+import ProductionEntryPage from '../pages/Operations/ProductionEntryPage';
 import MaterialRequestView from '../pages/raw-material/Materialrequestview';
 import MaterialIssueView   from '../pages/raw-material/MaterialIssueView';
 
@@ -56,6 +57,7 @@ const AppRouter: React.FC = () => (
             <Route path="/commercial/sales-orders" element={<SalesOrderPage />} />
 
             <Route path="/operations/production-plan" element={<ProductionPlanPage />} />
+            <Route path="/operations/production-entry" element={<ProductionEntryPage />} />
 
           {/* Masters */}
           <Route path="/masters/country"           element={<CountryPage />} />

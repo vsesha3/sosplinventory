@@ -460,6 +460,27 @@ public SosProductionOutput saveProductionOutput(
     return output;
 }
 
+@Override
+public List<SosProductionOutput> findProductionOutputsByPlanId(
+        Long productionPlanId) {
+
+    if (productionPlanId == null) {
+        throw new IllegalArgumentException(
+                "Production plan ID is required");
+    }
+
+    return productionOutputRepository
+            .findAllByProductionPlanIdAndIsActiveTrueAndIsDeletedFalseOrderByProductionDateAsc(
+                    productionPlanId);
+}
+
+
+@Override
+public List<SosProductionOutput> findAllProductionOutputs() {
+
+    return productionOutputRepository
+            .findAllByIsActiveTrueAndIsDeletedFalseOrderByProductionDateAsc();
+}
 	
 		
 }

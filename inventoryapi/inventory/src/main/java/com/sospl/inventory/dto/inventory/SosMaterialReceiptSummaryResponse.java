@@ -28,8 +28,15 @@ public class SosMaterialReceiptSummaryResponse {
 
     private String supplierName;
     private Long grnNo;
+    private Boolean stockTransfer = false;
 
-    public Long getGrnNo() {
+    public Boolean getStockTransfer() {
+		return stockTransfer;
+	}
+	public void setStockTransfer(Boolean stockTransfer) {
+		this.stockTransfer = stockTransfer;
+	}
+	public Long getGrnNo() {
 		return grnNo;
 	}
 	public void setGrnNo(Long grnNo) {

@@ -123,4 +123,7 @@ export interface MaterialReceiptRequest {
   freightGst: string;
   receiptDetId?: number | null;
   inwardType: InwardType;
+  // Opening stock carried over from the legacy system (RM master → Opening Stock)
+  stockTransfer?: boolean;
+  remarks?: string | null;
 }

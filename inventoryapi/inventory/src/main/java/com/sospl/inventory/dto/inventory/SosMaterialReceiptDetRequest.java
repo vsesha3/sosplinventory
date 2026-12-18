@@ -21,8 +21,22 @@ public class SosMaterialReceiptDetRequest {
     private String poType;
     private String freight;
     private String freightGst;
+    private Boolean stockTransfer;
+    private String remarks;
 
-    // ── BYPO = against a PO, JOBINWARD = job work without a PO ───────────
+    public Boolean getStockTransfer() {
+		return stockTransfer;
+	}
+	public void setStockTransfer(Boolean stockTransfer) {
+		this.stockTransfer = stockTransfer;
+	}
+	public String getRemarks() {
+		return remarks;
+	}
+	public void setRemarks(String remarks) {
+		this.remarks = remarks;
+	}
+	// ── BYPO = against a PO, JOBINWARD = job work without a PO ───────────
     private String inwardType;
 
     // ── Set when editing an existing receipt ─────────────────────────────

@@ -32,6 +32,8 @@ export interface ExpandableRowProps {
   isSelected?: boolean;
   /** Checkbox cell to render at start of row */
   checkboxCell?: React.ReactNode;
+  /** Row background when not selected (e.g. to flag a special kind of row) */
+  highlightBg?: string;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -45,6 +47,7 @@ const ExpandableRow: React.FC<ExpandableRowProps> = ({
   childTitle,
   isSelected = false,
   checkboxCell,
+  highlightBg,
 }) => {
   const [expanded, setExpanded]     = useState(false);
   const [children, setChildren]     = useState<any[]>([]);
@@ -72,7 +75,7 @@ const ExpandableRow: React.FC<ExpandableRowProps> = ({
     }
   }, [expanded, loaded, fetchChildren, rowId]);
 
-  const bg = isSelected ? 'var(--mantine-color-blue-0)' : undefined;
+  const bg = isSelected ? 'var(--mantine-color-blue-0)' : highlightBg;
 
   return (
     <>

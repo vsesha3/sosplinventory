@@ -47,6 +47,10 @@ export interface ProductionPlanPickerModalProps {
   onClose: () => void;
   onSelect: (plan: ProductionPlanApiData) => void;
   selectedPlanId?: number | null;   // pre-highlights the current plan
+  // Material Request: plans that already have a request can't be picked (default).
+  // Pass false where any plan may be picked (e.g. finished goods entry).
+  blockRequested?: boolean;
+  title?: string;
 }
 
 const ProductionPlanPickerModal: React.FC<ProductionPlanPickerModalProps> = ({
@@ -54,6 +58,8 @@ const ProductionPlanPickerModal: React.FC<ProductionPlanPickerModalProps> = ({
   onClose,
   onSelect,
   selectedPlanId = null,
+  blockRequested = true,
+  title = 'Select Production Plan',
 }) => {
 
   const [data, setData]                   = useState<ProductionPlanApiData[]>([]);
@@ -128,7 +134,7 @@ const ProductionPlanPickerModal: React.FC<ProductionPlanPickerModalProps> = ({
   // A plan that already has a material request can't be picked again
   // (the request's own plan stays selectable, e.g. when re-opened in edit)
   const isBlocked = (plan: ProductionPlanApiData) =>
-    plan.materialRequested === true && plan.productionPlanId !== selectedPlanId;
+    blockRequested && plan.materialRequested === true && plan.productionPlanId !== selectedPlanId;
 
   const pick = (plan: ProductionPlanApiData) => { if (!isBlocked(plan)) setPicked(plan); };
 
@@ -207,7 +213,7 @@ const ProductionPlanPickerModal: React.FC<ProductionPlanPickerModalProps> = ({
         style={{ overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '90vh' }}>
 
         <FormHeader
-          title="Select Production Plan"
+          title={title}
           icon={<IconCalendarStats size={18} color="white" />}
           color="#4a6fa5"
           onClose={onClose}
@@ -252,7 +258,9 @@ const ProductionPlanPickerModal: React.FC<ProductionPlanPickerModalProps> = ({
             <Text size="xs" c="dimmed">
               {picked
                 ? `Selected: Plan #${picked.productionPlanId}${picked.woCode ? ` — ${picked.woCode}` : ''}`
-                : 'Click a row to select (double-click to pick directly). Plans marked Requested already have a material request.'}
+                : blockRequested
+                  ? 'Click a row to select (double-click to pick directly). Plans marked Requested already have a material request.'
+                  : 'Click a row to select (double-click to pick directly).'}
             </Text>
             <Group gap="sm">
               <Button variant="default" size="sm" onClick={onClose}>Cancel</Button>

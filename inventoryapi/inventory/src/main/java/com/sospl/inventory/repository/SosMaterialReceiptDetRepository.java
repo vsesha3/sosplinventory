@@ -83,101 +83,109 @@ public interface SosMaterialReceiptDetRepository extends JpaRepository<SosMateri
 	Page<SosMaterialReceiptDet> findBySupplierAndMaterialType(@Param("materialType") String materialType,
 			@Param("supplierId") Long supplierId, Pageable pageable);
 	
-	@Query(value = """
-		    SELECT
-		        smrdt.receipt_det_id AS receiptDetId,
-		        smrdt.po_ref_no AS poRefNo,
+	
+	
 
-		        CONCAT(
-		            UPPER(LEFT(
-		                REPLACE(LOWER(smrdt.material_type), '_', ' '), 1
-		            )),
-		            SUBSTRING(
-		                REPLACE(LOWER(smrdt.material_type), '_', ' '), 2
-		            )
-		        ) AS materialType,
+			@Query(value = """
+				    SELECT
+				        smrdt.receipt_det_id AS receiptDetId,
+				        smrdt.po_ref_no AS poRefNo,
 
-		        smrdt.invoice_no AS invoiceNo,
-		        smrdt.supplier_id AS supplierId,
-		        DATE_FORMAT(smrdt.invoice_date, '%Y-%m-%d') AS invoiceDate,
+				        CONCAT(
+				            UPPER(LEFT(
+				                REPLACE(LOWER(smrdt.material_type), '_', ' '), 1
+				            )),
+				            SUBSTRING(
+				                REPLACE(LOWER(smrdt.material_type), '_', ' '), 2
+				            )
+				        ) AS materialType,
 
-		        ROUND(
-		            SUM(smrt.qty * smrt.per_unit_rate
-		                * COALESCE(smrt.sgst, 0) / 100),
-		            2
-		        ) AS sgstValue,
+				        smrdt.invoice_no AS invoiceNo,
+				        smrdt.supplier_id AS supplierId,
+				        DATE_FORMAT(smrdt.invoice_date, '%Y-%m-%d') AS invoiceDate,
 
-		        ROUND(
-		            SUM(smrt.qty * smrt.per_unit_rate
-		                * COALESCE(smrt.cgst, 0) / 100),
-		            2
-		        ) AS cgstValue,
+				        ROUND(
+				            SUM(smrt.qty * smrt.per_unit_rate
+				                * COALESCE(smrt.sgst, 0) / 100),
+				            2
+				        ) AS sgstValue,
 
-		        ROUND(
-		            SUM(smrt.qty * smrt.per_unit_rate
-		                * COALESCE(smrt.igst, 0) / 100),
-		            2
-		        ) AS igstValue,
+				        ROUND(
+				            SUM(smrt.qty * smrt.per_unit_rate
+				                * COALESCE(smrt.cgst, 0) / 100),
+				            2
+				        ) AS cgstValue,
 
-		        ROUND(SUM(smrt.qty),2) AS noOfReceived,
+				        ROUND(
+				            SUM(smrt.qty * smrt.per_unit_rate
+				                * COALESCE(smrt.igst, 0) / 100),
+				            2
+				        ) AS igstValue,
 
-		        ROUND(
-		            SUM(smrt.qty * smrt.per_unit_rate),
-		            2
-		        ) AS netAmount,
+				        ROUND(SUM(smrt.qty),2) AS noOfReceived,
 
-		        ROUND(
-		            SUM(smrt.qty * smrt.per_unit_rate)
-		            + SUM(smrt.qty * smrt.per_unit_rate
-		                * COALESCE(smrt.sgst, 0) / 100)
-		            + SUM(smrt.qty * smrt.per_unit_rate
-		                * COALESCE(smrt.cgst, 0) / 100)
-		            + SUM(smrt.qty * smrt.per_unit_rate
-		                * COALESCE(smrt.igst, 0) / 100),
-		            2
-		        ) AS totalAmount,
+				        ROUND(
+				            SUM(smrt.qty * smrt.per_unit_rate),
+				            2
+				        ) AS netAmount,
 
-		        COALESCE(
-		            CONCAT(spht.po_no, '-', smrdt.inward_type),
-		            smrdt.inward_type
-		        ) AS inwardType,
+				        ROUND(
+				            SUM(smrt.qty * smrt.per_unit_rate)
+				            + SUM(smrt.qty * smrt.per_unit_rate
+				                * COALESCE(smrt.sgst, 0) / 100)
+				            + SUM(smrt.qty * smrt.per_unit_rate
+				                * COALESCE(smrt.cgst, 0) / 100)
+				            + SUM(smrt.qty * smrt.per_unit_rate
+				                * COALESCE(smrt.igst, 0) / 100),
+				            2
+				        ) AS totalAmount,
 
-		        ssmt.supplier_name AS supplierName,
+				        COALESCE(
+				            CONCAT(spht.po_no, '-', smrdt.inward_type),
+				            smrdt.inward_type
+				        ) AS inwardType,
 
-		        CASE
-		            WHEN smrdt.inward_type = 'JOBINWARD'
-		                THEN smrdt.job_grn_no
-		            ELSE smrdt.grn_no
-		        END AS grnNo
+				        ssmt.supplier_name AS supplierName,
 
-		    FROM sos_material_receipt_det_t smrdt
+				        CASE
+				            WHEN smrdt.inward_type = 'JOBINWARD'
+				                THEN smrdt.job_grn_no
+				            ELSE smrdt.grn_no
+				        END AS grnNo,
 
-		    LEFT JOIN sos_po_header_t spht
-		        ON smrdt.po_ref_no = spht.po_ref_no
+				        smrdt.stock_transfer AS stockTransfer
 
-		    LEFT JOIN sos_supplier_master_t ssmt
-		        ON smrdt.supplier_id = ssmt.supplier_id
+				    FROM sos_material_receipt_det_t smrdt
 
-		    LEFT JOIN sos_material_receipt_t smrt
-		        ON smrdt.receipt_det_id = smrt.receipt_det_id
+				    LEFT JOIN sos_po_header_t spht
+				        ON smrdt.po_ref_no = spht.po_ref_no
 
-		    GROUP BY
-		        smrdt.receipt_det_id,
-		        smrdt.po_ref_no,
-		        smrdt.material_type,
-		        smrdt.invoice_no,
-		        smrdt.supplier_id,
-		        smrdt.invoice_date,
-		        smrdt.inward_type,
-		        spht.po_no,
-		        ssmt.supplier_name,
-		        CASE
-		            WHEN smrdt.inward_type = 'JOBINWARD'
-		                THEN smrdt.job_grn_no
-		            ELSE smrdt.grn_no
-		        END
-		    """, nativeQuery = true)
-		List<Object[]> findAllReceiptSummary();
+				    LEFT JOIN sos_supplier_master_t ssmt
+				        ON smrdt.supplier_id = ssmt.supplier_id
+
+				    LEFT JOIN sos_material_receipt_t smrt
+				        ON smrdt.receipt_det_id = smrt.receipt_det_id
+
+				    GROUP BY
+				        smrdt.receipt_det_id,
+				        smrdt.po_ref_no,
+				        smrdt.material_type,
+				        smrdt.invoice_no,
+				        smrdt.supplier_id,
+				        smrdt.invoice_date,
+				        smrdt.inward_type,
+				        spht.po_no,
+				        ssmt.supplier_name,
+				        CASE
+				            WHEN smrdt.inward_type = 'JOBINWARD'
+				                THEN smrdt.job_grn_no
+				            ELSE smrdt.grn_no
+				        END,
+				        smrdt.stock_transfer
+				    """, nativeQuery = true)
+				List<Object[]> findAllReceiptSummary();
+		
+	
 	@Query(value = """
 			SELECT
 			    smrd.receipt_det_id                              AS receiptDetId,
